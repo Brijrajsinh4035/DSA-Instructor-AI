@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DSA Instructor</title>
+<style>
+  :root{
+    --bg: #0d1117;
+    --panel: #131a24;
+    --line: #223047;
+    --text: #d7e0ea;
+    --dim: #6c7f97;
+    --accent: #5ee6a8;
+    --accent-dim: #2b8f66;
+    --angry: #ff6b5e;
+    --mono: 'JetBrains Mono','Fira Code',Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--mono);
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: -1px -1px;
+  }
+  header{
+    padding:16px 24px;
+    border-bottom:1px solid var(--line);
+    background:rgba(19,26,36,0.9);
+    display:flex;
+    align-items:center;
+    gap:12px;
+  }
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  header h1{
+    font-size:15px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    margin:0;
+    color:var(--text);
+  }
+  header span{color:var(--dim); font-size:12px;}
+  .reset{
+    margin-left:auto;
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--dim);
+    font-family:var(--mono);
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.04em;
+    padding:6px 12px;
+    border-radius:4px;
+    cursor:pointer;
+  }
+  .reset:hover{border-color:var(--accent-dim); color:var(--accent);}
+
+  #chat-window{
+    flex:1;
+    overflow-y:auto;
+    padding:24px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .row{display:flex; gap:10px; max-width:780px;}
+  .row.user{align-self:flex-end; flex-direction:row-reverse;}
+  .tag{
+    flex-shrink:0;
+    width:34px;height:34px;
+    border-radius:6px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:0.03em;
+  }
+  .row.user .tag{background:rgba(94,230,168,0.12); color:var(--accent); border:1px solid var(--accent-dim);}
+  .row.model .tag{background:rgba(108,127,151,0.12); color:var(--dim); border:1px solid var(--line);}
+  .bubble{
+    background:var(--panel);
+    border:1px solid var(--line);
+    padding:12px 14px;
+    border-radius:6px;
+    font-size:13.5px;
+    line-height:1.55;
+    white-space:pre-wrap;
+    max-width:600px;
+  }
+  .row.user .bubble{border-color:var(--accent-dim);}
+  .row.model .bubble.angry{border-color:var(--angry); color:#ffb3ab;}
+
+  .typing{color:var(--dim); font-size:12px; padding-left:44px;}
+
+  .input-area{
+    border-top:1px solid var(--line);
+    padding:16px 24px;
+    display:flex;
+    gap:10px;
+    background:rgba(19,26,36,0.9);
+  }
+  #user-input{
+    flex:1;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:var(--mono);
+    font-size:13.5px;
+    padding:12px 14px;
+    border-radius:6px;
+    outline:none;
+  }
+  #user-input:focus{border-color:var(--accent-dim);}
+  #send-btn{
+    background:var(--accent);
+    color:#0d1117;
+    border:none;
+    font-family:var(--mono);
+    font-weight:700;
+    font-size:13px;
+    letter-spacing:0.03em;
+    padding:0 22px;
+    border-radius:6px;
+    cursor:pointer;
+    text-transform:uppercase;
+  }
+  #send-btn:disabled{background:var(--line); color:var(--dim); cursor:not-allowed;}
+  #send-btn:hover:not(:disabled){background:#7ff0bb;}
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot"></div>
+  <h1>DSA Instructor</h1>
+  <span>// arrays · trees · graphs · complexity — nothing else</span>
+  <button class="reset" id="reset-btn">Reset chat</button>
+</header>
+
+<div id="chat-window"></div>
+
+<div class="input-area">
+  <input type="text" id="user-input" placeholder="Ask me anything related to DSA...">
+  <button id="send-btn">Send</button>
+</div>
+
+<script type="module">
+  // Configuration — WARNING: this key is visible to anyone who views page source.
+  const API_KEY = "YOUR_KEY";
+  const MODEL_NAME = "gemini-3.6-flash"; // verify current model name at ai.google.dev/gemini-api/docs/models
+  const SYSTEM_INSTRUCTION = `You are a DSA Instructor. You only reply to problems related to Data Structures and Algorithms. Give answers in the easiest way possible with one example. You don't answer anything not related to DSA — if the user asks something off-topic, give a short, annoyed, negative reply telling them to only ask DSA-related questions here. Keep every answer short — no long explanations.`;
+
+  const chatWindow = document.getElementById('chat-window');
+  const userInput = document.getElementById('user-input');
+  const sendBtn = document.getElementById('send-btn');
+  const resetBtn = document.getElementById('reset-btn');
+
+  let history = [];
+
+  function addBubble(role, text, angry = false){
+    const row = document.createElement('div');
+    row.className = 'row ' + role;
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.textContent = role === 'user' ? 'YOU' : 'DSA';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble' + (angry ? ' angry' : '');
+    bubble.textContent = text;
+    row.appendChild(tag);
+    row.appendChild(bubble);
+    chatWindow.appendChild(row);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  }
+
+  function setTyping(show){
+    let el = document.getElementById('typingIndicator');
+    if(show){
+      if(!el){
+        el = document.createElement('div');
+        el.id = 'typingIndicator';
+        el.className = 'typing';
+        el.textContent = 'DSA Instructor is thinking...';
+        chatWindow.appendChild(el);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+      }
+    } else if(el){
+      el.remove();
+    }
+  }
+
+  async function askAI(prompt){
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`;
+
+    history.push({ role: "user", parts: [{ text: prompt }] });
+
+    const requestBody = {
+      contents: history,
+      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] }
+    };
+
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody)
+      });
+
+      const data = await response.json();
+
+      if(!response.ok){
+        history.pop();
+        return { text: data?.error?.message || `Request failed (${response.status})`, angry: true };
+      }
+
+      const aiText = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '(no response)';
+      history.push({ role: "model", parts: [{ text: aiText }] });
+      return { text: aiText, angry: false };
+
+    } catch (error) {
+      history.pop();
+      return { text: "Network error: " + error.message, angry: true };
+    }
+  }
+
+  async function handleSend(){
+    const text = userInput.value.trim();
+    if (!text) return;
+
+    addBubble('user', text);
+    userInput.value = '';
+    sendBtn.disabled = true;
+    setTyping(true);
+
+    const result = await askAI(text);
+    setTyping(false);
+    addBubble('model', result.text, result.angry);
+
+    sendBtn.disabled = false;
+  }
+
+  sendBtn.addEventListener('click', handleSend);
+  userInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleSend();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    history = [];
+    chatWindow.innerHTML = '';
+  });
+</script>
+
+</body>
+</html>
